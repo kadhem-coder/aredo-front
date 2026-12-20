@@ -1,7 +1,9 @@
 import { api } from "./api";
 import { ApiResponse } from "../types/api";
 
-// Types للبيانات - الأخبار
+// ==================== Types للبيانات ====================
+
+// نوع الخبر الرئيسي
 export interface News {
   id: string;
   title: string;
@@ -20,9 +22,7 @@ export interface News {
   updated_at: string;
   images_count: number;
 }
-interface NewsResponse extends ApiResponse {
-  data: News;  // هنا تتوقع أن البيانات داخل property اسمه data
-}
+
 // نوع صورة الخبر
 export interface NewsImage {
   id: number;
@@ -37,8 +37,8 @@ export interface NewsImage {
   uploaded_at: string;
 }
 
+// ==================== Request Types ====================
 
-// Request Types للأخبار
 export interface CreateNewsRequest {
   title: string;
   content: string;
@@ -59,7 +59,6 @@ export interface GetNewsRequest {
   news_type_id?: string;
 }
 
-// Request Types لصور الأخبار
 export interface CreateNewsImageRequest {
   news: string;
   image: File;
@@ -78,56 +77,101 @@ export interface UpdateNewsImageRequest {
   is_active?: boolean;
 }
 
-// Response Types
-interface NewsListResponse extends ApiResponse {
-  results: News[];
+// ==================== Response Types ====================
+
+// استجابة قائمة الأخبار
+export interface NewsListResponse extends ApiResponse {
+  success: boolean;
+  data: News[];
   count: number;
+  total_pages: number;
+  current_page: number;
+  page_size: number;
+  next: string | null;
+  previous: string | null;
+  filters_applied?: any;
+}
+
+// استجابة خبر واحد
+export interface NewsResponse extends ApiResponse {
+  success: boolean;
+  data: News;
+}
+
+// استجابات CRUD للأخبار
+export interface CreateNewsResponse extends ApiResponse {
+  success: boolean;
+  data: News;
+  message?: string;
+}
+
+export interface UpdateNewsResponse extends ApiResponse {
+  success: boolean;
+  data: News;
+  message?: string;
+}
+
+export interface DeleteNewsResponse extends ApiResponse {
+  success: boolean;
+  message?: string;
+}
+
+// استجابات الصور
+export interface NewsImageResponse extends ApiResponse {
+  success: boolean;
+  data: NewsImage;
+}
+
+export interface NewsImagesListResponse extends ApiResponse {
+  success: boolean;
+  data: NewsImage[];
+  count: number;
+  total_pages?: number;
+  current_page?: number;
+  page_size?: number;
   next: string | null;
   previous: string | null;
 }
 
-interface NewsResponse extends ApiResponse {
-  data: News;
-}
-
-interface CreateNewsResponse extends ApiResponse {
-  data: News;
-}
-
-interface UpdateNewsResponse extends ApiResponse {
-  data: News;
-}
-
-interface DeleteNewsResponse extends ApiResponse {}
-
-interface NewsImageResponse extends ApiResponse {
+export interface CreateNewsImageResponse extends ApiResponse {
+  success: boolean;
   data: NewsImage;
+  message?: string;
 }
 
-interface CreateNewsImageResponse extends ApiResponse {
+export interface UpdateNewsImageResponse extends ApiResponse {
+  success: boolean;
   data: NewsImage;
+  message?: string;
 }
 
-interface UpdateNewsImageResponse extends ApiResponse {
-  data: NewsImage;
+export interface DeleteNewsImageResponse extends ApiResponse {
+  success: boolean;
+  message?: string;
 }
 
-interface DeleteNewsImageResponse extends ApiResponse {}
-
-interface NewsImagesListResponse extends ApiResponse {
-  results: NewsImage[];
-  count: number;
-  next: string | null;
-  previous: string | null;
+export interface BulkUploadImagesResponse extends ApiResponse {
+  success: boolean;
+  data: NewsImage[];
+  message?: string;
 }
+
+export interface ReorderImagesResponse extends ApiResponse {
+  success: boolean;
+  message?: string;
+}
+
+// ==================== API Endpoints ====================
 
 export const newsApi = api.injectEndpoints({
   endpoints: (build) => ({
+    // ==================== News Endpoints ====================
+    
     // GET /news/ - قائمة الأخبار
     getNews: build.query<NewsListResponse, GetNewsRequest | void>({
       query: (params) => {
         const queryParams = params || {};
-        const searchParams: any = {
+        const searchParams: Record<string, any> = {
           page: queryParams.page || 1,
           page_size: queryParams.page_size || 10,
         };
@@ -142,12 +186,18 @@ export const newsApi = api.injectEndpoints({
           params: searchParams,
         };
       },
-      providesTags: ["News"],
+      providesTags: (result) => 
+        result?.data
+          ? [
+              ...result.data.map(({ id }) => ({ type: 'News' as const, id })),
+              { type: 'News', id: 'LIST' },
+            ]
+          : [{ type: 'News', id: 'LIST' }],
     }),
 
     // GET /news/{id}/ - الحصول على خبر محدد
     getNewsById: build.query<NewsResponse, string>({
-      query: (id: string) => ({
+      query: (id) => ({
         url: `news/${id}/`,
         method: "GET",
       }),
@@ -155,8 +205,8 @@ export const newsApi = api.injectEndpoints({
     }),
 
     // POST /news/ - إنشاء خبر جديد
-    createNews: build.mutation<any, CreateNewsRequest>({
-      query: (body: CreateNewsRequest) => {
+    createNews: build.mutation<CreateNewsResponse, CreateNewsRequest>({
+      query: (body) => {
         const formData = new FormData();
         formData.append('title', body.title);
         formData.append('content', body.content);
@@ -168,11 +218,11 @@ export const newsApi = api.injectEndpoints({
           body: formData,
         };
       },
-      invalidatesTags: ["News"],
+      invalidatesTags: [{ type: 'News', id: 'LIST' }],
     }),
 
     // PATCH /news/{id}/ - تحديث خبر جزئي
-    updateNews: build.mutation<any, { id: string; data: UpdateNewsRequest }>({
+    updateNews: build.mutation<UpdateNewsResponse, { id: string; data: UpdateNewsRequest }>({
       query: ({ id, data }) => {
         const formData = new FormData();
         if (data.title !== undefined) formData.append('title', data.title);
@@ -186,13 +236,13 @@ export const newsApi = api.injectEndpoints({
         };
       },
       invalidatesTags: (result, error, { id }) => [
-        "News",
-        { type: "News", id },
+        { type: 'News', id },
+        { type: 'News', id: 'LIST' },
       ],
     }),
 
     // PUT /news/{id}/ - تحديث خبر كامل
-    replaceNews: build.mutation<any, { id: string; data: CreateNewsRequest }>({
+    replaceNews: build.mutation<UpdateNewsResponse, { id: string; data: CreateNewsRequest }>({
       query: ({ id, data }) => {
         const formData = new FormData();
         formData.append('title', data.title);
@@ -206,20 +256,20 @@ export const newsApi = api.injectEndpoints({
         };
       },
       invalidatesTags: (result, error, { id }) => [
-        "News",
-        { type: "News", id },
+        { type: 'News', id },
+        { type: 'News', id: 'LIST' },
       ],
     }),
 
     // DELETE /news/{id}/ - حذف خبر
     deleteNews: build.mutation<DeleteNewsResponse, string>({
-      query: (id: string) => ({
+      query: (id) => ({
         url: `news/${id}/`,
         method: "DELETE",
       }),
       invalidatesTags: (result, error, id) => [
-        "News",
-        { type: "News", id },
+        { type: 'News', id },
+        { type: 'News', id: 'LIST' },
       ],
     }),
 
@@ -234,7 +284,7 @@ export const newsApi = api.injectEndpoints({
       page_size?: number;
     }>({
       query: ({ query: searchQuery, filters, page, page_size }) => {
-        const params: any = {
+        const params: Record<string, any> = {
           search: searchQuery,
           page: page || 1,
           page_size: page_size || 10,
@@ -251,12 +301,56 @@ export const newsApi = api.injectEndpoints({
           params,
         };
       },
-      providesTags: ["News"],
+      providesTags: [{ type: 'News', id: 'SEARCH' }],
+    }),
+
+    // ==================== News Images Endpoints ====================
+
+    // GET /news-images/ - قائمة صور الأخبار
+    getNewsImages: build.query<NewsImagesListResponse, {
+      news?: string;
+      page?: number;
+      page_size?: number;
+      ordering?: string;
+      is_active?: boolean;
+    }>({
+      query: (params = {}) => {
+        const searchParams: Record<string, any> = {
+          page: params.page || 1,
+          page_size: params.page_size || 10,
+        };
+
+        if (params.news) searchParams.news = params.news;
+        if (params.ordering) searchParams.ordering = params.ordering;
+        if (params.is_active !== undefined) searchParams.is_active = params.is_active;
+
+        return {
+          url: "news-images/",
+          method: "GET",
+          params: searchParams,
+        };
+      },
+      providesTags: (result) => 
+        result?.data
+          ? [
+              ...result.data.map(({ id }) => ({ type: 'NewsImages' as const, id })),
+              { type: 'NewsImages', id: 'LIST' },
+            ]
+          : [{ type: 'NewsImages', id: 'LIST' }],
+    }),
+
+    // GET /news-images/{id}/ - الحصول على صورة محددة
+    getNewsImage: build.query<NewsImageResponse, number>({
+      query: (id) => ({
+        url: `news-images/${id}/`,
+        method: "GET",
+      }),
+      providesTags: (result, error, id) => [{ type: "NewsImages", id }],
     }),
 
     // POST /news-images/ - رفع صورة جديدة للخبر
-    createNewsImage: build.mutation<any, CreateNewsImageRequest>({
-      query: (body: CreateNewsImageRequest) => {
+    createNewsImage: build.mutation<CreateNewsImageResponse, CreateNewsImageRequest>({
+      query: (body) => {
         const formData = new FormData();
         formData.append('news', body.news);
         formData.append('image', body.image);
@@ -273,47 +367,17 @@ export const newsApi = api.injectEndpoints({
           body: formData,
         };
       },
-      invalidatesTags: ["News", "NewsImages"],
-    }),
-
-    // GET /news-images/ - قائمة صور الأخبار
-    getNewsImages: build.query<NewsImagesListResponse, {
-      news?: string;
-      page?: number;
-      page_size?: number;
-      ordering?: string;
-      is_active?: boolean;
-    }>({
-      query: (params = {}) => {
-        const searchParams: any = {
-          page: params.page || 1,
-          page_size: params.page_size || 10,
-        };
-
-        if (params.news) searchParams.news = params.news;
-        if (params.ordering) searchParams.ordering = params.ordering;
-        if (params.is_active !== undefined) searchParams.is_active = params.is_active;
-
-        return {
-          url: "news-images/",
-          method: "GET",
-          params: searchParams,
-        };
-      },
-      providesTags: ["NewsImages"],
-    }),
-
-    // GET /news-images/{id}/ - الحصول على صورة محددة
-    getNewsImage: build.query<NewsImage, number>({
-      query: (id: number) => ({
-        url: `news-images/${id}/`,
-        method: "GET",
-      }),
-      providesTags: (result, error, id) => [{ type: "NewsImages", id }],
+      invalidatesTags: [
+        { type: 'News', id: 'LIST' },
+        { type: 'NewsImages', id: 'LIST' },
+      ],
     }),
 
     // PATCH /news-images/{id}/ - تحديث صورة خبر جزئي
-    updateNewsImage: build.mutation<UpdateNewsImageResponse, { id: number; data: UpdateNewsImageRequest }>({
+    updateNewsImage: build.mutation<UpdateNewsImageResponse, { 
+      id: number; 
+      data: UpdateNewsImageRequest 
+    }>({
       query: ({ id, data }) => {
         const formData = new FormData();
         
@@ -330,27 +394,27 @@ export const newsApi = api.injectEndpoints({
         };
       },
       invalidatesTags: (result, error, { id }) => [
-        "News",
-        "NewsImages",
-        { type: "NewsImages", id },
+        { type: 'News', id: 'LIST' },
+        { type: 'NewsImages', id },
+        { type: 'NewsImages', id: 'LIST' },
       ],
     }),
 
     // DELETE /news-images/{id}/ - حذف صورة خبر
     deleteNewsImage: build.mutation<DeleteNewsImageResponse, number>({
-      query: (id: number) => ({
+      query: (id) => ({
         url: `news-images/${id}/`,
         method: "DELETE",
       }),
       invalidatesTags: (result, error, id) => [
-        "News",
-        "NewsImages",
-        { type: "NewsImages", id },
+        { type: 'News', id: 'LIST' },
+        { type: 'NewsImages', id },
+        { type: 'NewsImages', id: 'LIST' },
       ],
     }),
 
     // POST /news-images/bulk-upload/ - رفع عدة صور دفعة واحدة
-    bulkUploadNewsImages: build.mutation<any, {
+    bulkUploadNewsImages: build.mutation<BulkUploadImagesResponse, {
       news: string;
       images: File[];
       image_type?: 'gallery' | 'inline' | 'thumbnail' | 'banner' | 'infographic' | 'other';
@@ -359,8 +423,8 @@ export const newsApi = api.injectEndpoints({
         const formData = new FormData();
         formData.append('news', body.news);
         
-        body.images.forEach((image, index) => {
-          formData.append(`images`, image);
+        body.images.forEach((image) => {
+          formData.append('images', image);
         });
         
         if (body.image_type) formData.append('image_type', body.image_type);
@@ -371,11 +435,14 @@ export const newsApi = api.injectEndpoints({
           body: formData,
         };
       },
-      invalidatesTags: ["News", "NewsImages"],
+      invalidatesTags: [
+        { type: 'News', id: 'LIST' },
+        { type: 'NewsImages', id: 'LIST' },
+      ],
     }),
 
     // POST /news-images/reorder/ - إعادة ترتيب الصور
-    reorderNewsImages: build.mutation<any, {
+    reorderNewsImages: build.mutation<ReorderImagesResponse, {
       images: { id: number; order: number }[];
     }>({
       query: (body) => ({
@@ -383,29 +450,40 @@ export const newsApi = api.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: ["News", "NewsImages"],
+      invalidatesTags: [
+        { type: 'News', id: 'LIST' },
+        { type: 'NewsImages', id: 'LIST' },
+      ],
     }),
   }),
 });
 
-// Export hooks للاستخدام في المكونات الوظيفية
+// ==================== Export Hooks ====================
+
 export const {
+  // News Queries
   useGetNewsQuery,
   useGetNewsByIdQuery,
+  useLazyGetNewsQuery,
+  useLazyGetNewsByIdQuery,
+  useSearchNewsQuery,
+  useLazySearchNewsQuery,
+  
+  // News Mutations
   useCreateNewsMutation,
   useUpdateNewsMutation,
   useReplaceNewsMutation,
   useDeleteNewsMutation,
-  useSearchNewsQuery,
-  useCreateNewsImageMutation,
+  
+  // News Images Queries
   useGetNewsImagesQuery,
   useGetNewsImageQuery,
+  useLazyGetNewsImagesQuery,
+  
+  // News Images Mutations
+  useCreateNewsImageMutation,
   useUpdateNewsImageMutation,
   useDeleteNewsImageMutation,
   useBulkUploadNewsImagesMutation,
   useReorderNewsImagesMutation,
-  useLazyGetNewsQuery,
-  useLazyGetNewsByIdQuery,
-  useLazySearchNewsQuery,
-  useLazyGetNewsImagesQuery,
 } = newsApi;

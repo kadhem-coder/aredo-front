@@ -9,39 +9,11 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { useGetNewsQuery } from "@/services/news";
+import { useGetNewsQuery, News, NewsListResponse } from "@/services/news"; // ✅ استورد NewsListResponse من API
 import NewsCard from "@/components/website/NewsCard";
 
-interface NewsItem {
-  id: string;
-  title: string;
-  slug: string;
-  content: string;
-  news_type_name: string;
-  news_type_id: string;
-  news_type: {
-    id: string;
-    name: string;
-    slug: string;
-    color: string;
-  };
-  images: {
-    id: number;
-    image_url: string;
-    title: string;
-  }[];
-  created_at: string;
-  updated_at: string;
-  images_count: number;
-}
-
-interface NewsListResponse {
-  success: boolean;
-  count: number;
-  next: string | null;
-  previous: string | null;
-  results: NewsItem[];
-}
+// ✅ احذف NewsListResponse المحلي واستخدم News بدلاً من NewsItem
+// يمكنك إبقاء NewsItem إذا كنت تريد، لكن استخدم News أفضل
 
 const CategoryNewsPage = () => {
   const params = useParams();
@@ -50,7 +22,7 @@ const CategoryNewsPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
 
-  // جلب أخبار القسم
+  // ✅ جلب أخبار القسم - احذف type assertion
   const {
     data: newsResponse,
     isLoading,
@@ -59,18 +31,22 @@ const CategoryNewsPage = () => {
     page: currentPage,
     page_size: pageSize,
     news_type_id: categoryId,
-    ordering: "-created_at",
-  }) as { data: NewsListResponse | undefined; isLoading: boolean; error: any };
+    ordering: "created_at",
+  });
 
-  const news = newsResponse?.results || [];
+  // ✅ استخدم data بدلاً من results
+  const news = newsResponse?.data || [];
   const totalCount = newsResponse?.count || 0;
   const totalPages = Math.ceil(totalCount / pageSize);
+
+  // console.log(news);
+  // console.log(newsResponse);
 
   // الحصول على بيانات القسم من أول خبر
   const currentCategory = news.length > 0 ? news[0].news_type : null;
 
   // تحويل البيانات لصيغة NewsCard
-  const convertedNews = news.map((newsItem: NewsItem) => ({
+  const convertedNews = news.map((newsItem) => ({
     id: newsItem.id,
     title: newsItem.title,
     excerpt:
@@ -154,7 +130,7 @@ const CategoryNewsPage = () => {
               </button>
               <span>/</span>
               <button
-                onClick={() => router.push("/news")}
+                onClick={() => router.push("/")}
                 className="hover:text-blue-600 transition-colors"
               >
                 الأخبار
@@ -166,7 +142,7 @@ const CategoryNewsPage = () => {
             </div>
 
             {/* Category Header */}
-            <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
+            <div className="bg-blue-300 rounded-2xl shadow-lg overflow-hidden">
               <div
                 className="p-8 text-white"
                 style={{
@@ -213,7 +189,7 @@ const CategoryNewsPage = () => {
               لم يتم نشر أي أخبار في هذا القسم بعد
             </p>
             <button
-              onClick={() => router.push("/news")}
+              onClick={() => router.push("/")}
               className="bg-blue-600 text-white px-6 py-3 rounded-xl hover:bg-blue-700 transition-all inline-flex items-center gap-2"
             >
               <ArrowRight className="w-5 h-5" />
